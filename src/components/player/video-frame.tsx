@@ -1,13 +1,15 @@
-import { GripHorizontal, Loader2, X } from "lucide-react";
+import { GripHorizontal, Loader2, LocateFixed, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type Ref,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +22,15 @@ const EDGE = 8;
 /** How far one arrow-key press moves or resizes the frame. */
 const KEY_STEP = 24;
 
+/** How long the frame takes to glide back to its default place and size (ms). */
+const RESTORE_TIME = 560;
+/** A long, soft settle: quick to leave, slow to arrive. */
+const RESTORE_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+
 type Drag = "move" | "resize";
+
+/** Lets the page put the frame back (the `C` shortcut). */
+export type VideoFrameHandle = { restore: () => void };
 
 /**
  * The glass frame the video shows in. It can be dragged by its grip and made smaller (or back
@@ -32,12 +42,14 @@ export function VideoFrame({
   veiled,
   hostRef,
   onClose,
+  ref,
 }: {
   visible: boolean;
   /** Keep the picture hidden (black, with a spinner), e.g. while YouTube's overlay shows. */
   veiled: boolean;
   hostRef: Ref<HTMLDivElement>;
   onClose: () => void;
+  ref?: Ref<VideoFrameHandle>;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   /** Offset from the frame's default, centred place. */
@@ -45,6 +57,8 @@ export function VideoFrame({
   /** Chosen width, or null for the default size. */
   const [width, setWidth] = useState<number | null>(null);
   const [dragging, setDragging] = useState<Drag | null>(null);
+  const glideRef = useRef<Animation | null>(null);
+  const moved = offset.x !== 0 || offset.y !== 0 || width !== null;
 
   /** Moves the frame by (dx, dy) from `from`, but no further than the edges of the screen. */
   const clampedOffset = useCallback(
@@ -125,10 +139,36 @@ export function VideoFrame({
     resizeTo(offset, rect, rect.width + grow * KEY_STEP * 2);
   };
 
-  const restore = () => {
-    setOffset({ x: 0, y: 0 });
-    setWidth(null);
-  };
+  /**
+   * Back to the middle of the screen at the default size, gliding there. The frame jumps to
+   * its new place and size at once, then a transform carries it there from where it was:
+   * only the compositor moves it, so the video inside is not resized frame by frame.
+   */
+  const restore = useCallback(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    // Pick up from wherever an unfinished glide had got to.
+    const from = frame.getBoundingClientRect();
+    glideRef.current?.cancel();
+    flushSync(() => {
+      setOffset({ x: 0, y: 0 });
+      setWidth(null);
+    });
+    const to = frame.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    const scale = from.width / to.width;
+    const still = Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.002;
+    if (still || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    glideRef.current = frame.animate(
+      [
+        { transformOrigin: "0 0", transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+        { transformOrigin: "0 0", transform: "none" },
+      ],
+      { duration: RESTORE_TIME, easing: RESTORE_EASING },
+    );
+  }, []);
+  useImperativeHandle(ref, () => ({ restore }), [restore]);
 
   // Keep it on screen when the window shrinks or the phone turns.
   useEffect(() => {
@@ -200,8 +240,8 @@ export function VideoFrame({
           </div>
           <button
             type="button"
-            aria-label="Move video (double-click to restore)"
-            title="Drag to move · double-click to restore"
+            aria-label="Move video (double-click to reset)"
+            title="Drag to move · double-click to reset"
             className={cn(
               handle,
               "top-2.5 left-1/2 h-7 w-14 -translate-x-1/2 cursor-grab @max-[16rem]:top-2 @max-[16rem]:h-6 @max-[16rem]:w-10",
@@ -211,6 +251,21 @@ export function VideoFrame({
             onKeyDown={onGripKey}
           >
             <GripHorizontal className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Reset video size and position"
+            title="Back to the middle, full size (C)"
+            tabIndex={moved ? 0 : -1}
+            aria-hidden={!moved}
+            className={cn(
+              handle,
+              "top-2.5 left-2.5 size-8 @max-[16rem]:top-2 @max-[16rem]:left-2 @max-[16rem]:size-6",
+              !moved && "pointer-events-none opacity-0",
+            )}
+            onClick={restore}
+          >
+            <LocateFixed className="size-4 @max-[16rem]:size-3.5" />
           </button>
           <Button
             variant="ghost"

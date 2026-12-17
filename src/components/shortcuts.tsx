@@ -35,6 +35,7 @@ const GROUPS: { title: string; items: Shortcut[] }[] = [
       { keys: ["→", "←"], action: "Next / previous track" },
       { keys: ["L"], action: "Show or hide the track list" },
       { keys: ["V"], action: "Show or hide the video" },
+      { keys: ["C"], action: "Put the video back in the middle, full size" },
       { keys: ["E", "Esc"], action: "Eject the disc" },
     ],
   },

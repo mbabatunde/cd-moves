@@ -11,7 +11,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type CameraControlsHandle, CdScene } from "@/components/cd/cd-scene";
 import { MusicPlayer } from "@/components/player/music-player";
-import { VideoFrame } from "@/components/player/video-frame";
+import { VideoFrame, type VideoFrameHandle } from "@/components/player/video-frame";
 import { useYouTubePlayer } from "@/components/player/use-youtube-player";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -90,6 +90,7 @@ function IconButton({
 export default function App() {
   const controlsRef = useRef<CameraControlsHandle>(null);
   const youtubeHostRef = useRef<HTMLDivElement>(null);
+  const videoFrameRef = useRef<VideoFrameHandle>(null);
   /** Each press of flip bumps this, and the disc turns over. */
   const [flips, setFlips] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -204,7 +205,11 @@ export default function App() {
         setShortcutsOpen(true);
         return;
       }
-      if (e.target instanceof HTMLElement && e.target.closest("[role=slider], button")) return;
+      // A focused button or slider keeps the keys it uses itself; letter shortcuts still work.
+      const ownKey = e.key === " " || e.key === "Enter" || e.key.startsWith("Arrow");
+      if (ownKey && e.target instanceof HTMLElement && e.target.closest("[role=slider], button")) {
+        return;
+      }
       if (phase === "playing") {
         switch (e.key) {
           case " ":
@@ -226,6 +231,9 @@ export default function App() {
             break;
           case "v":
             toggleVideo();
+            break;
+          case "c":
+            videoFrameRef.current?.restore();
             break;
         }
         return;
@@ -276,6 +284,7 @@ export default function App() {
           veiled={veiled}
           hostRef={youtubeHostRef}
           onClose={toggleVideo}
+          ref={videoFrameRef}
         />
 
         <div className="absolute inset-0 touch-none">

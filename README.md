@@ -58,7 +58,7 @@ links over the picture for a few seconds whenever a video starts or resumes; the
 and at quarter speed while the disc goes in, so most of that wait is over by the time the video
 appears; the sound comes on once the player shows. The video shows in the middle of
 the screen each time the disc goes in; the screen button hides it or brings it back. Drag its grip
-to move it, drag its corner to make it smaller, and double-click the grip to put it back. The playlist
+to move it, drag its corner to make it smaller, and tap the target button in its top-left corner (or press `C`, or double-click the grip) to put it back in the middle at full size. The playlist
 lives in `src/lib/playlist.ts`; titles and artists were taken from the YouTube listings.
 
 | Input (while playing) | Action                                                   |
@@ -70,6 +70,7 @@ lives in `src/lib/playlist.ts`; titles and artists were taken from the YouTube l
 | Eject, `E`, `Esc`     | Stop the music and bring the disc back out               |
 | List button, `L`      | Show or hide the track list                              |
 | Video button, `V`     | Show or hide the video                                   |
+| Target button, `C`    | Put the video back in the middle, full size              |
 | `?`                   | Show all keyboard shortcuts                              |
 
 Audio comes from a hidden YouTube IFrame player (`use-youtube-player.ts`), so the page needs a
