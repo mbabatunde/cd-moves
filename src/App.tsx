@@ -145,13 +145,14 @@ export default function App() {
    * in once the overlay has gone. A paused video shows no overlay, so it is shown as is.
    */
   const { status: playerStatus, playId } = player;
-  /** The latest play start whose overlay has had time to clear. */
-  const [clearedPlay, setClearedPlay] = useState(-1);
+  // Hide the picture from each fresh start until YouTube's title overlay has gone. A held
+  // start begins while the disc goes in, so most of the wait is over when the video shows.
+  const [clearedPlay, setClearedPlay] = useState(0);
   useEffect(() => {
-    if (playerStatus !== "playing") return;
+    if (playId === 0) return;
     const timer = window.setTimeout(() => setClearedPlay(playId), OVERLAY_TIME);
     return () => window.clearTimeout(timer);
-  }, [playerStatus, playId]);
+  }, [playId]);
   const veiled = playerStatus !== "paused" && clearedPlay !== playId;
 
   // The music starts once the player is showing.

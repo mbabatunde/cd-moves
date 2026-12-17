@@ -59,6 +59,14 @@ function saveResumePoint(point: ResumePoint) {
   }
 }
 
+/**
+ * While held, the track creeps along muted at this rate, so YouTube's start-up overlay times
+ * out during the insert without much of the song going by, and starts this many seconds
+ * early so it is about where it should be on release. No seek is needed then: a seek would
+ * bring the overlay back.
+ */
+const HELD_RATE = 0.25;
+const HELD_LEAD = 0.5;
 /** Going "back" within this many seconds of a track's start goes to the previous track. */
 const RESTART_THRESHOLD = 3;
 
@@ -79,8 +87,8 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
    * then paused at 0:00 until `release` lets it play for real.
    */
   const holdRef = useRef(false);
-  /** Where a held track waits, and plays from on release (seconds). */
-  const holdAt = useRef(0);
+  /** Whether the video is under way, so a seek's buffering is not taken for a fresh start. */
+  const underway = useRef(false);
   /** Where the disc was ejected: the next insert carries on from here. */
   const resumeRef = useRef<ResumePoint>(initial);
 
@@ -145,22 +153,24 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
           },
           onStateChange: (e) => {
             const player = e.target;
+            const fresh = e.data === api.PlayerState.PLAYING && !underway.current;
+            if (e.data === api.PlayerState.PLAYING) underway.current = true;
+            else if (e.data !== api.PlayerState.BUFFERING) underway.current = false;
             switch (e.data) {
               case api.PlayerState.PLAYING:
-                if (holdRef.current) {
-                  // Buffered and allowed to play: wait silently in place for `release`.
-                  player.pauseVideo();
-                  player.seekTo(holdAt.current, true);
-                  break;
-                }
+                // A fresh start (not a recovery from buffering or a seek) brings up YouTube's
+                // title overlay for a few seconds: `playId` lets the page time it.
+                if (fresh) setPlayId((n) => n + 1);
                 failures.current = 0;
-                setStatus("playing");
-                setPlayId((n) => n + 1);
                 setDuration(player.getDuration());
+                if (holdRef.current) {
+                  player.mute();
+                  player.setPlaybackRate(HELD_RATE);
+                } else setStatus("playing");
                 break;
               case api.PlayerState.PAUSED:
               case api.PlayerState.CUED:
-                setStatus("paused");
+                if (!holdRef.current) setStatus("paused");
                 break;
               case api.PlayerState.BUFFERING:
                 setStatus((s) => (s === "paused" ? s : "loading"));
@@ -236,9 +246,9 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
   const startHeld = useCallback(() => {
     const { index: i, time } = resumeRef.current;
     holdRef.current = true;
-    holdAt.current = time;
+    setStatus("loading");
     if (readyRef.current) playerRef.current?.mute();
-    load(i, time);
+    load(i, Math.max(0, time - HELD_LEAD));
   }, [load]);
   /** Lets a held track play, from where it is waiting. */
   const release = useCallback(() => {
@@ -246,9 +256,11 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
     holdRef.current = false;
     const player = playerRef.current;
     if (!player || !readyRef.current) return;
+    player.setPlaybackRate(1);
     player.unMute();
-    player.seekTo(holdAt.current, true);
     player.playVideo();
+    // Already playing silently, so no new state will be reported.
+    if (underway.current) setStatus("playing");
   }, []);
   /** Stops for an eject, remembering the track and time so the next insert carries on. */
   const stop = useCallback(() => {
@@ -263,6 +275,7 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
     pendingStart.current = null;
     if (player && readyRef.current) {
       player.pauseVideo();
+      player.setPlaybackRate(1);
       player.unMute();
     }
     setStatus("idle");

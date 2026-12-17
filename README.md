@@ -54,7 +54,9 @@ facing you.
 
 The list button on the player shows every track; tap one to play it. YouTube puts its title and
 links over the picture for a few seconds whenever a video starts or resumes; the frame stays black
-(with a spinner) through that and fades the picture in after. The video shows in the middle of
+(with a spinner) through that and fades the picture in after. On insert the track starts muted
+and at quarter speed while the disc goes in, so most of that wait is over by the time the video
+appears; the sound comes on once the player shows. The video shows in the middle of
 the screen each time the disc goes in; the screen button hides it or brings it back. Drag its grip
 to move it, drag its corner to make it smaller, and double-click the grip to put it back. The playlist
 lives in `src/lib/playlist.ts`; titles and artists were taken from the YouTube listings.
