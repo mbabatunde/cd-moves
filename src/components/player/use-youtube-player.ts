@@ -28,6 +28,37 @@ function loadYouTubeApi(): Promise<typeof YT> {
 
 export type PlayerStatus = "idle" | "loading" | "playing" | "paused";
 
+type ResumePoint = { index: number; time: number };
+const RESUME_KEY = "cd:resume";
+
+/** The track and time of the last eject, kept between visits. */
+function readResumePoint(count: number): ResumePoint {
+  try {
+    const saved = JSON.parse(localStorage.getItem(RESUME_KEY) ?? "null") as ResumePoint | null;
+    if (
+      saved &&
+      Number.isInteger(saved.index) &&
+      saved.index >= 0 &&
+      saved.index < count &&
+      Number.isFinite(saved.time) &&
+      saved.time >= 0
+    ) {
+      return saved;
+    }
+  } catch {
+    // Unreadable: start from the top.
+  }
+  return { index: 0, time: 0 };
+}
+
+function saveResumePoint(point: ResumePoint) {
+  try {
+    localStorage.setItem(RESUME_KEY, JSON.stringify(point));
+  } catch {
+    // Storage full or blocked: the resume point still holds for this visit.
+  }
+}
+
 /** Going "back" within this many seconds of a track's start goes to the previous track. */
 const RESTART_THRESHOLD = 3;
 
@@ -38,26 +69,42 @@ const RESTART_THRESHOLD = 3;
 export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, tracks: Track[]) {
   const playerRef = useRef<YT.Player | null>(null);
   const readyRef = useRef(false);
-  const indexRef = useRef(0);
-  const pendingStart = useRef<number | null>(null);
+  /** Where the disc was last ejected (read once): the first insert carries on from here. */
+  const [initial] = useState(() => readResumePoint(tracks.length));
+  const indexRef = useRef(initial.index);
+  const pendingStart = useRef<{ index: number; at: number } | null>(null);
   const failures = useRef(0);
+  /**
+   * Held: the track is started (muted) inside the user's tap, so the browser allows sound,
+   * then paused at 0:00 until `release` lets it play for real.
+   */
+  const holdRef = useRef(false);
+  /** Where a held track waits, and plays from on release (seconds). */
+  const holdAt = useRef(0);
+  /** Where the disc was ejected: the next insert carries on from here. */
+  const resumeRef = useRef<ResumePoint>(initial);
 
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(initial.index);
   const [status, setStatus] = useState<PlayerStatus>("idle");
-  const [currentTime, setCurrentTime] = useState(0);
+  const [currentTime, setCurrentTime] = useState(initial.time);
+  /** Counts each time a video actually starts (or resumes) playing. */
+  const [playId, setPlayId] = useState(0);
   const [duration, setDuration] = useState(0);
 
   const load = useCallback(
-    (i: number) => {
+    (i: number, at = 0) => {
       const next = ((i % tracks.length) + tracks.length) % tracks.length;
       indexRef.current = next;
       setIndex(next);
-      setCurrentTime(0);
+      setCurrentTime(at);
       setDuration(0);
       setStatus("loading");
       const player = playerRef.current;
-      if (player && readyRef.current) player.loadVideoById(tracks[next].id);
-      else pendingStart.current = next;
+      if (player && readyRef.current) {
+        player.loadVideoById({ videoId: tracks[next].id, startSeconds: at });
+      } else {
+        pendingStart.current = { index: next, at };
+      }
     },
     [tracks],
   );
@@ -86,8 +133,13 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
         events: {
           onReady: () => {
             readyRef.current = true;
-            if (pendingStart.current !== null) {
-              playerRef.current?.loadVideoById(tracks[pendingStart.current].id);
+            const pending = pendingStart.current;
+            if (pending !== null) {
+              if (holdRef.current) playerRef.current?.mute();
+              playerRef.current?.loadVideoById({
+                videoId: tracks[pending.index].id,
+                startSeconds: pending.at,
+              });
               pendingStart.current = null;
             }
           },
@@ -95,8 +147,15 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
             const player = e.target;
             switch (e.data) {
               case api.PlayerState.PLAYING:
+                if (holdRef.current) {
+                  // Buffered and allowed to play: wait silently in place for `release`.
+                  player.pauseVideo();
+                  player.seekTo(holdAt.current, true);
+                  break;
+                }
                 failures.current = 0;
                 setStatus("playing");
+                setPlayId((n) => n + 1);
                 setDuration(player.getDuration());
                 break;
               case api.PlayerState.PAUSED:
@@ -169,20 +228,56 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
     playerRef.current?.seekTo(seconds, true);
     setCurrentTime(seconds);
   }, []);
+  /**
+   * Starts the track the disc was ejected on, at the point it was ejected (the first track
+   * the first time), without letting it be heard: call inside the user's tap, then
+   * `release` when the music should begin.
+   */
+  const startHeld = useCallback(() => {
+    const { index: i, time } = resumeRef.current;
+    holdRef.current = true;
+    holdAt.current = time;
+    if (readyRef.current) playerRef.current?.mute();
+    load(i, time);
+  }, [load]);
+  /** Lets a held track play, from where it is waiting. */
+  const release = useCallback(() => {
+    if (!holdRef.current) return;
+    holdRef.current = false;
+    const player = playerRef.current;
+    if (!player || !readyRef.current) return;
+    player.unMute();
+    player.seekTo(holdAt.current, true);
+    player.playVideo();
+  }, []);
+  /** Stops for an eject, remembering the track and time so the next insert carries on. */
   const stop = useCallback(() => {
+    const player = playerRef.current;
+    // Still waiting to start: keep the old resume point rather than the 0:00 it waits at.
+    if (!holdRef.current && player && readyRef.current) {
+      const point = { index: indexRef.current, time: Math.max(0, player.getCurrentTime() || 0) };
+      resumeRef.current = point;
+      saveResumePoint(point);
+    }
+    holdRef.current = false;
     pendingStart.current = null;
-    playerRef.current?.stopVideo();
+    if (player && readyRef.current) {
+      player.pauseVideo();
+      player.unMute();
+    }
     setStatus("idle");
-    setCurrentTime(0);
   }, []);
 
   return {
     track: tracks[index],
     index,
     status,
+    playId,
     currentTime,
     duration,
     start: load,
+    startHeld,
+    release,
     play,
     pause,
     toggle,

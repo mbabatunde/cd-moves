@@ -1,4 +1,13 @@
-import { Disc3, FlipVertical2, Pause, Play, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Disc3,
+  FlipVertical2,
+  Keyboard,
+  Pause,
+  Play,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type CameraControlsHandle, CdScene } from "@/components/cd/cd-scene";
 import { MusicPlayer } from "@/components/player/music-player";
@@ -7,10 +16,16 @@ import { useYouTubePlayer } from "@/components/player/use-youtube-player";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Kbd, ShortcutsDialog } from "@/components/shortcuts";
 import { PLAYLIST } from "@/lib/playlist";
 import { cn } from "@/lib/utils";
 
 const ZOOM_STEP = 0.6;
+/** The year in the copyright line (the year the page was opened). */
+const COPYRIGHT_YEAR = new Date().getFullYear();
+/** How long YouTube's title overlay stays up after a video starts playing, in ms. */
+const OVERLAY_TIME = 3500;
 /** Camera easing (seconds to settle, roughly) for a reset, and for dragging and zooming. */
 const RESET_SMOOTH_TIME = 0.45;
 const DRAG_SMOOTH_TIME = 0.2;
@@ -18,33 +33,57 @@ const DRAG_SMOOTH_TIME = 0.2;
 /** Where the disc is: on the table, going into its sleeve, put away and playing, or coming back. */
 type DiscPhase = "idle" | "inserting" | "playing" | "ejecting";
 
+/** A key-cap hint in a tooltip. */
+function TipKeys({ keys }: { keys: string[] }) {
+  return (
+    <span className="flex items-center gap-1">
+      {keys.map((k) => (
+        <Kbd key={k} className="border-neutral-400/50 bg-white/40 text-neutral-700">
+          {k}
+        </Kbd>
+      ))}
+    </span>
+  );
+}
+
 function IconButton({
   label,
+  keys,
   onClick,
   children,
   primary,
   className,
 }: {
   label: string;
+  /** Keyboard shortcut(s), shown in the hover text. */
+  keys?: string[];
   onClick: () => void;
   children: ReactNode;
   primary?: boolean;
   className?: string;
 }) {
   return (
-    <Button
-      variant={primary ? "default" : "ghost"}
-      size="icon"
-      className={cn(
-        "size-9 touch-manipulation min-[360px]:size-10 sm:size-9",
-        primary && "rounded-full",
-        className,
-      )}
-      aria-label={label}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant={primary ? "default" : "ghost"}
+          size="icon"
+          className={cn(
+            "size-9 touch-manipulation min-[360px]:size-10 sm:size-9",
+            primary && "rounded-full",
+            className,
+          )}
+          aria-label={label}
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">
+        {label}
+        {keys && <TipKeys keys={keys} />}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -53,6 +92,10 @@ export default function App() {
   const youtubeHostRef = useRef<HTMLDivElement>(null);
   /** Each press of flip bumps this, and the disc turns over. */
   const [flips, setFlips] = useState(0);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  /** The player's track list is open. */
+  const [listOpen, setListOpen] = useState(false);
+  const toggleList = useCallback(() => setListOpen((v) => !v), []);
   /** Each reset bumps this, and the disc settles to its starting angle. */
   const [orients, setOrients] = useState(0);
   /** The video shows with every insert; the player's video button hides it until the next. */
@@ -83,14 +126,38 @@ export default function App() {
     setOrients((n) => n + 1);
   }, []);
 
-  const { start, stop } = player;
+  const { startHeld, release, stop } = player;
   const insert = useCallback(() => {
     if (phase !== "idle") return;
-    // Start the music inside this tap/click, so the browser allows sound.
-    start(0);
+    // Get the track going inside this tap/click, so the browser allows sound, but keep it
+    // silent until the player has come into view. It carries on from the last eject.
+    startHeld();
     setShowVideo(true);
+    // The player always comes back with the track list closed.
+    setListOpen(false);
     setPhase("inserting");
-  }, [phase, start]);
+  }, [phase, startHeld]);
+
+  /*
+   * YouTube lays its title, "More videos" and logo over the picture for the first few
+   * seconds each time a video starts or resumes. Rather than cover its player, keep the
+   * picture hidden through those moments: black while a track loads or starts, then fade it
+   * in once the overlay has gone. A paused video shows no overlay, so it is shown as is.
+   */
+  const { status: playerStatus, playId } = player;
+  /** The latest play start whose overlay has had time to clear. */
+  const [clearedPlay, setClearedPlay] = useState(-1);
+  useEffect(() => {
+    if (playerStatus !== "playing") return;
+    const timer = window.setTimeout(() => setClearedPlay(playId), OVERLAY_TIME);
+    return () => window.clearTimeout(timer);
+  }, [playerStatus, playId]);
+  const veiled = playerStatus !== "paused" && clearedPlay !== playId;
+
+  // The music starts once the player is showing.
+  useEffect(() => {
+    if (phase === "playing") release();
+  }, [phase, release]);
 
   const eject = useCallback(() => {
     if (phase !== "playing") return;
@@ -129,6 +196,13 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      // The shortcuts panel handles its own keys (Esc closes it, rather than ejecting).
+      if (shortcutsOpen) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
       if (e.target instanceof HTMLElement && e.target.closest("[role=slider], button")) return;
       if (phase === "playing") {
         switch (e.key) {
@@ -143,7 +217,14 @@ export default function App() {
             player.previous();
             break;
           case "e":
+          case "Escape":
             eject();
+            break;
+          case "l":
+            toggleList();
+            break;
+          case "v":
+            toggleVideo();
             break;
         }
         return;
@@ -176,98 +257,151 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, player, insert, eject, reset]);
+  }, [phase, player, insert, eject, reset, shortcutsOpen, toggleList, toggleVideo]);
 
   const discIn = phase === "inserting" || phase === "playing";
   // The video only ever appears when asked for, and only while the player is out.
   const videoVisible = showVideo && phase === "playing";
 
   return (
-    <main className="relative h-dvh w-full overflow-hidden bg-[radial-gradient(ellipse_at_center,#ffffff_0%,#eaf3ff_40%,#cfe1fb_100%)]">
-      {/*
+    <TooltipProvider>
+      <main className="relative h-dvh w-full overflow-hidden bg-[radial-gradient(ellipse_at_center,#ffffff_0%,#eaf3ff_40%,#cfe1fb_100%)]">
+        {/*
         YouTube's player is the audio source, and the app draws its own controls. It stays
         mounted (moving it would reload it); the video option only restyles it into view.
       */}
-      <VideoFrame visible={videoVisible} hostRef={youtubeHostRef} onClose={toggleVideo} />
-
-      <div className="absolute inset-0 touch-none">
-        <CdScene
-          controlsRef={controlsRef}
-          recalibrate={recalibrate}
-          spinning={spinning}
-          rpm={rpm}
-          flips={flips}
-          orients={orients}
-          inserted={discIn}
-          onTravelEnd={onTravelEnd}
-          onInsert={insert}
-          onSwipeStart={onSwipeStart}
-          onSwipeCancel={onSwipeCancel}
+        <VideoFrame
+          visible={videoVisible}
+          veiled={veiled}
+          hostRef={youtubeHostRef}
+          onClose={toggleVideo}
         />
-      </div>
 
-      {/* The player drops in near the top once the disc has gone into its sleeve. */}
-      <div
-        className={cn(
-          "pointer-events-none absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex justify-center px-3",
-          videoVisible && "short:justify-start short:pl-[max(0.75rem,env(safe-area-inset-left))]",
-        )}
-      >
-        <div className="pointer-events-auto">
-          <MusicPlayer
-            open={phase === "playing"}
-            player={player}
-            tracks={PLAYLIST}
-            onEject={eject}
-            videoOn={showVideo}
-            onToggleVideo={toggleVideo}
+        <div className="absolute inset-0 touch-none">
+          <CdScene
+            controlsRef={controlsRef}
+            recalibrate={recalibrate}
+            spinning={spinning}
+            rpm={rpm}
+            flips={flips}
+            orients={orients}
+            inserted={discIn}
+            onTravelEnd={onTravelEnd}
+            onInsert={insert}
+            onSwipeStart={onSwipeStart}
+            onSwipeCancel={onSwipeCancel}
           />
         </div>
-      </div>
 
-      <div
-        inert={phase !== "idle"}
-        className={cn(
-          "absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] flex justify-center px-3 transition-all duration-500",
-          phase === "idle" ? "opacity-100" : "pointer-events-none translate-y-4 opacity-0",
-        )}
-      >
-        <div className="liquid-glass flex items-center gap-0.5 rounded-2xl p-1.5 min-[360px]:gap-1 min-[360px]:p-2">
-          <IconButton
-            label={spinning ? "Stop spinning" : "Spin disc"}
-            onClick={() => setSpinning((s) => !s)}
+        {/* The player drops in near the top once the disc has gone into its sleeve. */}
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-20 flex justify-center px-3",
+            videoVisible && "short:justify-start short:pl-[max(0.75rem,env(safe-area-inset-left))]",
+          )}
+        >
+          <div className="pointer-events-auto">
+            <MusicPlayer
+              open={phase === "playing"}
+              player={player}
+              tracks={PLAYLIST}
+              onEject={eject}
+              videoOn={showVideo}
+              onToggleVideo={toggleVideo}
+              listOpen={listOpen}
+              onToggleList={toggleList}
+            />
+          </div>
+        </div>
+
+        <div
+          inert={phase !== "idle"}
+          className={cn(
+            "absolute inset-x-0 bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+2.5rem)] flex justify-center px-3 transition-all duration-500",
+            phase === "idle" ? "opacity-100" : "pointer-events-none translate-y-4 opacity-0",
+          )}
+        >
+          <div className="liquid-glass flex items-center gap-0.5 rounded-2xl p-1.5 min-[360px]:gap-1 min-[360px]:p-2">
+            <IconButton
+              label={spinning ? "Stop spinning" : "Spin disc"}
+              keys={["Space"]}
+              onClick={() => setSpinning((s) => !s)}
+            >
+              {spinning ? <Pause /> : <Play />}
+            </IconButton>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Slider
+                  aria-label="Spin speed in rpm"
+                  className="mx-1.5 w-16 touch-manipulation min-[360px]:mx-2 min-[360px]:w-20 min-[380px]:w-28 sm:mx-3 sm:w-40"
+                  min={0}
+                  max={500}
+                  step={10}
+                  value={[rpm]}
+                  onValueChange={([v]) => setRpm(v)}
+                />
+              </TooltipTrigger>
+              <TooltipContent side="top">Spin speed · {rpm} rpm</TooltipContent>
+            </Tooltip>
+            <Separator orientation="vertical" className="mx-0.5 h-6! min-[360px]:mx-1" />
+            {/* Phones zoom with a pinch, so these make way for flip on small screens. */}
+            <IconButton
+              label="Zoom out"
+              keys={["−"]}
+              className="max-sm:hidden"
+              onClick={() => zoom(-ZOOM_STEP)}
+            >
+              <ZoomOut />
+            </IconButton>
+            <IconButton
+              label="Zoom in"
+              keys={["+"]}
+              className="max-sm:hidden"
+              onClick={() => zoom(ZOOM_STEP)}
+            >
+              <ZoomIn />
+            </IconButton>
+            <IconButton label="Flip disc" keys={["F"]} onClick={() => setFlips((n) => n + 1)}>
+              <FlipVertical2 />
+            </IconButton>
+            <IconButton label="Reset view" keys={["R"]} onClick={reset}>
+              <RotateCcw />
+            </IconButton>
+            {/* Keyboards are for bigger screens; phones skip this one. */}
+            <IconButton
+              label="Keyboard shortcuts"
+              keys={["?"]}
+              className="max-sm:hidden"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard />
+            </IconButton>
+            <Separator orientation="vertical" className="mx-0.5 h-6! min-[360px]:mx-1" />
+            <IconButton
+              label="Insert disc and play"
+              keys={["Enter"]}
+              onClick={insert}
+              primary
+              className="silver-button text-neutral-700 hover:bg-transparent hover:text-neutral-900"
+            >
+              <Disc3 />
+            </IconButton>
+          </div>
+        </div>
+
+        <footer className="pointer-events-none absolute inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-[11px] tracking-wide text-slate-500/80 select-none">
+          © {COPYRIGHT_YEAR}{" "}
+          <a
+            href="https://markbabatunde.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pointer-events-auto rounded-sm underline-offset-2 transition-colors hover:text-slate-800 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
-            {spinning ? <Pause /> : <Play />}
-          </IconButton>
-          <Slider
-            aria-label="Spin speed in rpm"
-            className="mx-1.5 w-16 touch-manipulation min-[360px]:mx-2 min-[360px]:w-20 min-[380px]:w-28 sm:mx-3 sm:w-40"
-            min={0}
-            max={500}
-            step={10}
-            value={[rpm]}
-            onValueChange={([v]) => setRpm(v)}
-          />
-          <Separator orientation="vertical" className="mx-0.5 h-6! min-[360px]:mx-1" />
-          {/* Phones zoom with a pinch, so these make way for flip on small screens. */}
-          <IconButton label="Zoom out" className="max-sm:hidden" onClick={() => zoom(-ZOOM_STEP)}>
-            <ZoomOut />
-          </IconButton>
-          <IconButton label="Zoom in" className="max-sm:hidden" onClick={() => zoom(ZOOM_STEP)}>
-            <ZoomIn />
-          </IconButton>
-          <IconButton label="Flip disc" onClick={() => setFlips((n) => n + 1)}>
-            <FlipVertical2 />
-          </IconButton>
-          <IconButton label="Reset view" onClick={reset}>
-            <RotateCcw />
-          </IconButton>
-          <Separator orientation="vertical" className="mx-0.5 h-6! min-[360px]:mx-1" />
-          <IconButton label="Insert disc and play" onClick={insert} primary>
-            <Disc3 />
-          </IconButton>
-        </div>
-      </div>
-    </main>
+            Mark Babatunde
+          </a>
+        </footer>
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      </main>
+    </TooltipProvider>
   );
 }

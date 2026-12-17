@@ -1,4 +1,4 @@
-import { GripHorizontal, X } from "lucide-react";
+import { GripHorizontal, Loader2, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -29,10 +29,13 @@ type Drag = "move" | "resize";
  */
 export function VideoFrame({
   visible,
+  veiled,
   hostRef,
   onClose,
 }: {
   visible: boolean;
+  /** Keep the picture hidden (black, with a spinner), e.g. while YouTube's overlay shows. */
+  veiled: boolean;
   hostRef: Ref<HTMLDivElement>;
   onClose: () => void;
 }) {
@@ -169,16 +172,32 @@ export function VideoFrame({
             "transition-[opacity,scale,translate] will-change-[opacity,scale,translate] motion-reduce:transition-opacity",
             "-translate-y-3 scale-[0.94] opacity-0 duration-300 ease-[cubic-bezier(0.4,0,1,1)] motion-reduce:translate-y-0 motion-reduce:scale-100",
             "data-[visible=true]:pointer-events-auto data-[visible=true]:translate-y-0 data-[visible=true]:scale-100 data-[visible=true]:opacity-100 data-[visible=true]:duration-700 data-[visible=true]:ease-[cubic-bezier(0.22,1,0.36,1)]",
-            // The video would swallow the pointer mid-drag; let it pass while dragging.
-            dragging && "[&_iframe]:pointer-events-none",
+            // The video is for watching only: the player's own controls run it. Keeping the
+            // pointer off it also keeps YouTube's hover overlays (title, buttons) from showing,
+            // and stops it swallowing the pointer mid-drag.
+            "[&_iframe]:pointer-events-none",
             dragging === "move" && "cursor-grabbing",
             dragging === "resize" && "cursor-nwse-resize",
           )}
         >
-          <div
-            ref={hostRef}
-            className="size-full overflow-hidden rounded-[22px] [&_iframe]:size-full"
-          />
+          <div className="relative size-full overflow-hidden rounded-[22px] bg-black">
+            <div
+              ref={hostRef}
+              className={cn(
+                "size-full [&_iframe]:size-full",
+                // Out quickly so the overlay is barely seen; back in gently.
+                "transition-opacity duration-150 ease-out",
+                veiled ? "opacity-0" : "opacity-100 duration-500",
+              )}
+            />
+            <Loader2
+              aria-hidden
+              className={cn(
+                "absolute inset-0 m-auto size-6 animate-spin text-white/50 transition-opacity duration-300",
+                veiled ? "opacity-100" : "opacity-0",
+              )}
+            />
+          </div>
           <button
             type="button"
             aria-label="Move video (double-click to restore)"

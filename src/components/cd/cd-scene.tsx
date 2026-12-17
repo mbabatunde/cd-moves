@@ -122,7 +122,7 @@ const FOV = 35;
 /** Breathing room around the disc (disc radius = 1). */
 const FIT_MARGIN = 1.15;
 /** CSS pixels kept clear at the top and bottom for the toolbar. */
-const TOOLBAR_RESERVE = 88;
+const TOOLBAR_RESERVE = 116;
 const SIDE_RESERVE = 12;
 
 /**

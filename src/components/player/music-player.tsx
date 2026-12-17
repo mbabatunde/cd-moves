@@ -10,7 +10,7 @@ import {
   Tv,
   TvMinimal,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Slider } from "@/components/ui/slider";
 import type { Track } from "@/lib/playlist";
 import { cn } from "@/lib/utils";
@@ -33,6 +33,9 @@ type MusicPlayerProps = {
   /** Whether the video is shown in the middle of the screen. */
   videoOn: boolean;
   onToggleVideo: () => void;
+  /** The track list is open (it sits over the video, frosted so it stays readable). */
+  listOpen: boolean;
+  onToggleList: () => void;
 };
 
 /**
@@ -40,7 +43,7 @@ type MusicPlayerProps = {
  * press squishes it, and a toggled-on control turns blue.
  */
 const flatButton =
-  "grid shrink-0 touch-manipulation place-items-center rounded-full text-neutral-600 [&_svg]:[stroke-width:1.5] [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] transition-[color,scale] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-90 active:duration-100 aria-pressed:text-sky-600 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none [&_svg]:size-[19px]";
+  "grid shrink-0 touch-manipulation place-items-center rounded-full text-neutral-800 [&_svg]:[stroke-width:1.75] [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] transition-[color,scale] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:scale-110 active:scale-90 active:duration-100 aria-pressed:text-sky-600 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none [&_svg]:size-[19px]";
 
 /**
  * The glass's specular highlight follows the pointer, so the card catches the light like a
@@ -79,10 +82,11 @@ export function MusicPlayer({
   onEject,
   videoOn,
   onToggleVideo,
+  listOpen,
+  onToggleList,
 }: MusicPlayerProps) {
   const { track, index, status, currentTime, duration } = player;
   const busy = status === "loading";
-  const [listOpen, setListOpen] = useState(false);
   const listId = useId();
   const glassRef = useSpecular();
 
@@ -93,7 +97,7 @@ export function MusicPlayer({
       inert={!open}
       className={cn(
         // A soft light halo keeps the text legible when a dark video sits behind the glass.
-        "liquid-glass-deep w-[min(92vw,26rem)] rounded-[30px] short:w-80 p-3 transition-all duration-500 ease-out [text-shadow:0_0_10px_rgb(255_255_255/0.75)] sm:p-4",
+        "liquid-glass-deep isolate w-[min(92vw,26rem)] rounded-[30px] short:w-80 p-3 transition-all duration-500 ease-out [text-shadow:0_0_10px_rgb(255_255_255/0.75)] sm:p-4",
         open
           ? "translate-y-0 scale-100 opacity-100"
           : "pointer-events-none -translate-y-6 scale-95 opacity-0",
@@ -121,14 +125,22 @@ export function MusicPlayer({
             x2="0"
             y2="22"
           >
-            <stop offset="0" stopColor="#9aa0aa" />
-            <stop offset="0.44" stopColor="#5d636d" />
-            <stop offset="0.5" stopColor="#3b4048" />
-            <stop offset="0.85" stopColor="#434851" />
-            <stop offset="1" stopColor="#6a707a" />
+            <stop offset="0" stopColor="#5b616b" />
+            <stop offset="0.44" stopColor="#2c3038" />
+            <stop offset="0.5" stopColor="#15181d" />
+            <stop offset="0.85" stopColor="#1d2026" />
+            <stop offset="1" stopColor="#3d424b" />
           </linearGradient>
         </defs>
       </svg>
+      {/* Frosting behind the content while the list is open, so it reads clearly over video. */}
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-[#f3f7fe]/85 transition-opacity duration-300",
+          listOpen ? "opacity-100" : "opacity-0",
+        )}
+      />
       <span aria-hidden data-live={open && status === "playing"} className="live-border">
         <span className="live-glow" />
       </span>
@@ -186,16 +198,16 @@ export function MusicPlayer({
           {/* No motion on this one: the icon simply swaps. */}
           <button
             type="button"
-            className="grid size-13 shrink-0 touch-manipulation place-items-center rounded-full text-neutral-600 [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="grid size-13 shrink-0 touch-manipulation place-items-center rounded-full text-neutral-800 [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             aria-label={status === "playing" ? "Pause" : "Play"}
             onClick={player.toggle}
           >
             {busy ? (
-              <Loader2 aria-hidden className="size-8 animate-spin" strokeWidth={1.2} />
+              <Loader2 aria-hidden className="size-8 animate-spin" strokeWidth={1.5} />
             ) : status === "playing" ? (
-              <Pause aria-hidden className="size-9" strokeWidth={1.2} />
+              <Pause aria-hidden className="size-9" strokeWidth={1.5} />
             ) : (
-              <Play aria-hidden className="size-9 translate-x-px" strokeWidth={1.2} />
+              <Play aria-hidden className="size-9 translate-x-px" strokeWidth={1.5} />
             )}
           </button>
           <button
@@ -214,7 +226,7 @@ export function MusicPlayer({
           aria-expanded={listOpen}
           aria-controls={listId}
           aria-pressed={listOpen}
-          onClick={() => setListOpen((v) => !v)}
+          onClick={onToggleList}
         >
           <ListMusic />
         </button>

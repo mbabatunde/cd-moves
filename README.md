@@ -44,13 +44,17 @@ Tap the disc, swipe it up (touch screens), or press the disc button at the end o
 put it away. A paper sleeve comes down, the disc slides into it, and the sleeve carries it off the
 top of the screen. A swiped disc follows your finger and keeps its speed when let go; a short,
 slow swipe springs back. Then a glass player drops in near the top with the title, artist,
-elapsed time and runtime. Eject reverses the sequence.
+elapsed time and runtime. The music starts once the player is in view. Eject reverses the
+sequence and remembers the track and time (between visits too), so the next insert carries on
+where it left off.
 
 The disc loads with its printed Compact Disc side towards you. It goes into the sleeve with
 whichever side you are looking at, without turning round, and comes back out with that same side
 facing you.
 
-The list button on the player shows every track; tap one to play it. The video shows in the middle of
+The list button on the player shows every track; tap one to play it. YouTube puts its title and
+links over the picture for a few seconds whenever a video starts or resumes; the frame stays black
+(with a spinner) through that and fades the picture in after. The video shows in the middle of
 the screen each time the disc goes in; the screen button hides it or brings it back. Drag its grip
 to move it, drag its corner to make it smaller, and double-click the grip to put it back. The playlist
 lives in `src/lib/playlist.ts`; titles and artists were taken from the YouTube listings.
@@ -61,7 +65,10 @@ lives in `src/lib/playlist.ts`; titles and artists were taken from the YouTube l
 | Next, `→`             | Skip to the next track (the last one wraps to the first) |
 | Previous, `←`         | Restart the track, or go back one if under 3 s in        |
 | Seek bar              | Jump within the track                                    |
-| Eject, `E`            | Stop the music and bring the disc back out               |
+| Eject, `E`, `Esc`     | Stop the music and bring the disc back out               |
+| List button, `L`      | Show or hide the track list                              |
+| Video button, `V`     | Show or hide the video                                   |
+| `?`                   | Show all keyboard shortcuts                              |
 
 Audio comes from a hidden YouTube IFrame player (`use-youtube-player.ts`), so the page needs a
 network connection. Tracks that YouTube refuses to embed are skipped. Mobile browsers only allow
