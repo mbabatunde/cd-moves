@@ -1,0 +1,392 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+/* Phones held sideways: too short to stack the player above the video. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 500px));
+
+:root {
+  --radius: 0.75rem;
+  --background: oklch(0.975 0.002 270);
+  --foreground: oklch(0.2 0.005 270);
+  --card: oklch(1 0 0 / 0.7);
+  --card-foreground: oklch(0.2 0.005 270);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.005 270);
+  --primary: oklch(0.25 0.005 270);
+  --primary-foreground: oklch(0.98 0 0);
+  --secondary: oklch(0.95 0.003 270);
+  --secondary-foreground: oklch(0.25 0.005 270);
+  --muted: oklch(0.93 0.003 270);
+  --muted-foreground: oklch(0.5 0.01 270);
+  --accent: oklch(0.94 0.004 270);
+  --accent-foreground: oklch(0.2 0.005 270);
+  --destructive: oklch(0.58 0.22 27);
+  --border: oklch(0 0 0 / 8%);
+  --input: oklch(0 0 0 / 12%);
+  --ring: oklch(0.6 0.01 270);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+/* Frosted, refractive glass in the style of Apple's Liquid Glass. */
+@utility liquid-glass {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(
+    145deg,
+    rgb(255 255 255 / 0.5) 0%,
+    rgb(255 255 255 / 0.2) 45%,
+    rgb(255 255 255 / 0.32) 100%
+  );
+  -webkit-backdrop-filter: blur(22px) saturate(190%) brightness(1.06);
+  backdrop-filter: blur(22px) saturate(190%) brightness(1.06);
+  border: 1px solid rgb(255 255 255 / 0.6);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.95),
+    inset 0 -1px 1px rgb(255 255 255 / 0.4),
+    inset 0 0 22px rgb(255 255 255 / 0.28),
+    0 18px 44px -12px rgb(28 64 128 / 0.3),
+    0 2px 8px rgb(28 64 128 / 0.08);
+
+  /* Specular sheen along the top-left edge of the glass. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(120% 70% at 15% 0%, rgb(255 255 255 / 0.55), transparent 55%),
+      radial-gradient(80% 60% at 100% 100%, rgb(255 255 255 / 0.18), transparent 60%);
+  }
+}
+
+/*
+ * Clear, shiny glass for the player. Barely tinted and lightly blurred, so it reads as a
+ * transparent pane. Its shine is smooth rather than glossy: a soft reflective sweep from the
+ * top-left corner, a slow shimmer that passes across now and then, a bright specular spot that
+ * follows the pointer, and a chrome-bright, faintly iridescent rim.
+ */
+@utility liquid-glass-deep {
+  position: relative;
+  isolation: isolate;
+  background:
+    /* The shimmer: a soft band of light that slides across (see glass-shimmer). */
+    linear-gradient(
+        105deg,
+        rgb(255 255 255 / 0) 36%,
+        rgb(190 225 255 / 0.35) 44%,
+        rgb(255 255 255 / 0.85) 50%,
+        rgb(255 215 240 / 0.35) 56%,
+        rgb(255 255 255 / 0) 64%
+      )
+      160% 0 / 250% 100% no-repeat,
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.12) 0%,
+      rgb(255 255 255 / 0.02) 55%,
+      rgb(30 60 120 / 0.06) 100%
+    );
+  -webkit-backdrop-filter: blur(5px) saturate(150%);
+  backdrop-filter: blur(5px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 1),
+    inset 0 -1px 0 rgb(255 255 255 / 0.7),
+    inset 1px 0 0 rgb(255 255 255 / 0.5),
+    inset -1px 0 0 rgb(255 255 255 / 0.5),
+    inset 0 0 18px rgb(255 255 255 / 0.25),
+    0 24px 50px -22px rgb(20 50 110 / 0.32),
+    0 4px 12px -6px rgb(20 50 110 / 0.16);
+  animation: glass-shimmer 7s ease-in-out 1.2s infinite;
+
+  /* Smooth sheen from the top-left, a fainter one bottom-right, and the pointer's spot. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        circle 11rem at var(--glass-x, 28%) var(--glass-y, 0%),
+        rgb(255 255 255 / 0.5),
+        rgb(255 255 255 / 0) 70%
+      ),
+      linear-gradient(
+        128deg,
+        rgb(255 255 255 / 0.45) 0%,
+        rgb(255 255 255 / 0.1) 30%,
+        rgb(255 255 255 / 0) 48%,
+        rgb(255 255 255 / 0) 72%,
+        rgb(255 255 255 / 0.16) 88%,
+        rgb(255 255 255 / 0.32) 100%
+      );
+  }
+
+  /* A 1.5px chrome rim: bright where it faces the light, faintly iridescent elsewhere. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        140deg,
+        rgb(255 255 255 / 1) 0%,
+        rgb(255 255 255 / 0.35) 30%,
+        rgb(255 255 255 / 0.15) 60%,
+        rgb(255 255 255 / 0.95) 100%
+      ),
+      conic-gradient(
+        from 200deg,
+        rgb(170 225 255 / 0.6),
+        rgb(255 200 240 / 0.55),
+        rgb(255 240 190 / 0.55),
+        rgb(190 255 225 / 0.55),
+        rgb(170 225 255 / 0.6)
+      );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+}
+
+/* Slides the shimmer band across the glass, then rests. Only the first layer moves. */
+@keyframes glass-shimmer {
+  0% {
+    background-position:
+      160% 0,
+      0 0;
+  }
+  35%,
+  100% {
+    background-position:
+      -60% 0,
+      0 0;
+  }
+}
+
+/*
+ * One sweep of light across the player: a bright, faintly iridescent band slides across while
+ * the glass briefly glows. Replayed by remounting (see MusicPlayer).
+ */
+.player-shine {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: -40%;
+    bottom: -40%;
+    left: -50%;
+    width: 40%;
+    transform: skewX(-20deg);
+    background: linear-gradient(
+      90deg,
+      rgb(255 255 255 / 0) 0%,
+      rgb(150 200 255 / 0.4) 28%,
+      rgb(255 255 255 / 0.95) 50%,
+      rgb(255 190 230 / 0.4) 72%,
+      rgb(255 255 255 / 0) 100%
+    );
+    filter: drop-shadow(0 0 6px rgb(120 180 255 / 0.5));
+    animation: shine-sweep 1.3s cubic-bezier(0.45, 0, 0.2, 1) 0.45s both;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 28px rgb(255 255 255 / 0.85),
+      inset 0 0 2px rgb(255 255 255 / 1);
+    animation: shine-glow 1.4s ease-out 0.45s both;
+  }
+}
+
+@keyframes shine-sweep {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 420% 0;
+  }
+}
+
+@keyframes shine-glow {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/*
+ * Live activity outline. A coloured beam travels round the player's border with a glow
+ * trailing behind it that fades inward, over a faint hairline track. It fades in while music
+ * plays and out when paused. The beam is a conic gradient whose start angle turns.
+ */
+@property --live-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+.live-border {
+  --live-beam: conic-gradient(
+    from var(--live-angle),
+    rgb(255 255 255 / 0) 0deg,
+    rgb(255 255 255 / 0) 250deg,
+    rgb(240 247 255 / 0.4) 305deg,
+    rgb(250 252 255 / 0.85) 342deg,
+    rgb(255 255 255 / 1) 357deg,
+    rgb(255 255 255 / 0) 360deg
+  );
+  /* The trailing glow carries a faint cool tint, so the white beam shows on white glass. */
+  --live-halo: conic-gradient(
+    from var(--live-angle),
+    rgb(120 165 230 / 0) 0deg,
+    rgb(120 165 230 / 0) 260deg,
+    rgb(120 165 230 / 0.25) 310deg,
+    rgb(110 160 235 / 0.55) 350deg,
+    rgb(120 165 230 / 0) 360deg
+  );
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 600ms ease;
+  animation: live-orbit 4.8s linear infinite;
+
+  &[data-live="true"] {
+    opacity: 1;
+  }
+
+  /* The hairline track and the beam on it. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    background: var(--live-beam), linear-gradient(rgb(255 255 255 / 0.25), rgb(255 255 255 / 0.25));
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+}
+
+/*
+ * The glow: the same beam in a wider band. It is blurred as a whole element (a filter on the
+ * band itself would be cut hard by its own mask), and the parent clips it to the card's inside,
+ * so it fades inward from the edge.
+ */
+.live-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  filter: blur(8px);
+  opacity: 0.7;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 9px;
+    background: var(--live-halo);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+  }
+}
+
+@keyframes live-orbit {
+  to {
+    --live-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass-deep {
+    animation: none;
+  }
+  /* Still fallback: the beam rests at the top-left corner. */
+  .live-border {
+    animation: none;
+    --live-angle: 225deg;
+  }
+  .player-shine {
+    display: none;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body,
+  #root {
+    @apply h-full overflow-hidden;
+  }
+  body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    @apply bg-background text-foreground antialiased;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+}
