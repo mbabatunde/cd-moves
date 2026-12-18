@@ -335,6 +335,8 @@ export function CompactDisc({
   /** Finger position mapped into the scene, while a swipe holds the disc. */
   const held = useRef(0);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
   const controls = useThree((s) => s.controls) as CameraControlsImpl | null;
   const viewHeight = useThree((s) => s.size.height);
   const latest = useRef({ onInsert, onSwipeStart, onSwipeCancel, controls });
@@ -346,6 +348,18 @@ export function CompactDisc({
   const backRef = useRef<THREE.Mesh>(null);
   const logoRef = useRef<THREE.Mesh>(null);
   const velocity = useRef(0);
+  /** Frame time smoothed over a few frames, so one slow frame does not flash the spin blur. */
+  const blurDt = useRef(1 / 60);
+
+  // The sleeve is hidden until the first insert, and WebGL compiles a material's shaders the
+  // first time it is drawn: done then, that stalls the start of the insert. Compile them now.
+  useEffect(() => {
+    const sleeve = sleeveRef.current;
+    if (!sleeve) return;
+    sleeve.visible = true;
+    gl.compile(sleeve, camera, scene);
+    sleeve.visible = false;
+  }, [gl, camera, scene]);
 
   const parts = useMemo(() => {
     const ratio = DATA_INNER / DATA_OUTER;
@@ -785,9 +799,13 @@ export function CompactDisc({
     }
     // Blur across the angle turned during one frame, so fast spins smear like a real disc
     // instead of strobing (the wagon-wheel effect).
-    const blur = Math.min(Math.abs(velocity.current) * dt, MAX_BLUR);
-    for (const mesh of [frontRef.current, backRef.current]) {
-      if (mesh) diffractionUniforms(mesh.material as THREE.Material).uSpinBlur.value = blur;
+    blurDt.current += (dt - blurDt.current) * 0.15;
+    const blur = Math.min(Math.abs(velocity.current) * blurDt.current, MAX_BLUR);
+    if (frontRef.current) {
+      diffractionUniforms(frontRef.current.material as THREE.Material).uSpinBlur.value = blur;
+    }
+    if (backRef.current) {
+      diffractionUniforms(backRef.current.material as THREE.Material).uSpinBlur.value = blur;
     }
     // The print smears less, so the logo still reads as a logo going round rather than a smudge.
     if (logoRef.current) {

@@ -1,0 +1,14 @@
+{
+  "name": "CD Moves",
+  "short_name": "CD Moves",
+  "description": "Spin a shiny compact disc, slide it into its sleeve and play the album.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#eaf3ff",
+  "theme_color": "#eaf3ff",
+  "icons": [
+    { "src": "/favicon-64.png", "sizes": "64x64", "type": "image/png" },
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

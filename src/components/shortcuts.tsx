@@ -1,4 +1,6 @@
+import { useId } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 /** A key cap, for tooltips and the shortcuts list. */
@@ -49,15 +51,34 @@ const GROUPS: { title: string; items: Shortcut[] }[] = [
 export function ShortcutsDialog({
   open,
   onOpenChange,
+  letterKeys,
+  onLetterKeysChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Whether the single-key shortcuts (letters and ?) are on. */
+  letterKeys: boolean;
+  onLetterKeysChange: (on: boolean) => void;
 }) {
+  const switchId = useId();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="liquid-glass-deep rounded-[28px] bg-white/80">
         <DialogTitle>Keyboard shortcuts</DialogTitle>
-        <DialogDescription className="mt-0.5">Press ? to open this again.</DialogDescription>
+        <DialogDescription className="mt-0.5">
+          {letterKeys
+            ? "Press ? to open this again."
+            : "Single-key shortcuts are off: open this again from the keyboard button."}
+        </DialogDescription>
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white/60 px-3 py-2.5 text-xs text-neutral-800">
+          <label htmlFor={switchId}>
+            Single-key shortcuts
+            <span className="block text-[11px] text-neutral-600">
+              Letters and ?. Turn off if you use speech input.
+            </span>
+          </label>
+          <Switch id={switchId} checked={letterKeys} onCheckedChange={onLetterKeysChange} />
+        </div>
         <div className="mt-4 space-y-4">
           {GROUPS.map((group) => (
             <section key={group.title}>

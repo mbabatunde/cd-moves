@@ -73,6 +73,12 @@ lives in `src/lib/playlist.ts`; titles and artists were taken from the YouTube l
 | Target button, `C`    | Put the video back in the middle, full size              |
 | `?`                   | Show all keyboard shortcuts                              |
 
+The shortcuts panel has a switch to turn off the single-key shortcuts (letters and `?`), for
+people using speech input; Space, Enter, the arrows and Esc keep working, and the keyboard button
+on the toolbar still opens the panel. Screen readers hear when the disc goes in or comes out and
+which track is playing, and focus moves to the player when it appears and back to the insert
+button when the disc returns.
+
 Audio comes from a hidden YouTube IFrame player (`use-youtube-player.ts`), so the page needs a
 network connection. Tracks that YouTube refuses to embed are skipped. Mobile browsers only allow
 sound after a tap, which is why playback starts inside the insert tap.

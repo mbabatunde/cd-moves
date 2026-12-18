@@ -99,8 +99,15 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
   const [playId, setPlayId] = useState(0);
   const [duration, setDuration] = useState(0);
 
+  /** The track and time already loaded, ready for the next insert to just press play. */
+  const cued = useRef<{ index: number; at: number } | null>(null);
+  /** Starting the cued track silently, to pause it as soon as it plays (see `prepare`). */
+  const priming = useRef(false);
+
   const load = useCallback(
     (i: number, at = 0) => {
+      cued.current = null;
+      priming.current = false;
       const next = ((i % tracks.length) + tracks.length) % tracks.length;
       indexRef.current = next;
       setIndex(next);
@@ -116,6 +123,25 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
     },
     [tracks],
   );
+
+  /**
+   * Gets the track the next insert starts from ready while the disc sits on the table.
+   * Loading and starting a video is heavy work for YouTube's script, which shares the page's
+   * main thread on phones: done in the tap, it stutters the insert animation. So it is
+   * loaded now, started silently and paused the moment it plays, leaving the stream set up;
+   * the tap only has to resume it.
+   */
+  const prepare = useCallback(() => {
+    const player = playerRef.current;
+    if (!player || !readyRef.current || holdRef.current) return;
+    const { index: i, time } = resumeRef.current;
+    const at = Math.max(0, time - HELD_LEAD);
+    if (cued.current?.index === i && cued.current.at === at) return;
+    player.mute();
+    priming.current = true;
+    player.loadVideoById({ videoId: tracks[i].id, startSeconds: at });
+    cued.current = { index: i, at };
+  }, [tracks]);
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +175,8 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
                 startSeconds: pending.at,
               });
               pendingStart.current = null;
+            } else {
+              prepare();
             }
           },
           onStateChange: (e) => {
@@ -158,6 +186,12 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
             else if (e.data !== api.PlayerState.BUFFERING) underway.current = false;
             switch (e.data) {
               case api.PlayerState.PLAYING:
+                if (priming.current) {
+                  // Set up for the next insert: wait here, silent, for the tap.
+                  priming.current = false;
+                  player.pauseVideo();
+                  break;
+                }
                 // A fresh start (not a recovery from buffering or a seek) brings up YouTube's
                 // title overlay for a few seconds: `playId` lets the page time it.
                 if (fresh) setPlayId((n) => n + 1);
@@ -170,10 +204,11 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
                 break;
               case api.PlayerState.PAUSED:
               case api.PlayerState.CUED:
-                if (!holdRef.current) setStatus("paused");
+                // Cued ahead for the next insert: still idle until then.
+                if (!holdRef.current) setStatus((s) => (s === "idle" ? s : "paused"));
                 break;
               case api.PlayerState.BUFFERING:
-                setStatus((s) => (s === "paused" ? s : "loading"));
+                setStatus((s) => (s === "paused" || s === "idle" ? s : "loading"));
                 break;
               case api.PlayerState.ENDED:
                 load(indexRef.current + 1);
@@ -197,7 +232,7 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
       playerRef.current = null;
       mount.remove();
     };
-  }, [hostRef, tracks, load]);
+  }, [hostRef, tracks, load, prepare]);
 
   // Track the playhead while playing.
   useEffect(() => {
@@ -245,10 +280,26 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
    */
   const startHeld = useCallback(() => {
     const { index: i, time } = resumeRef.current;
+    const at = Math.max(0, time - HELD_LEAD);
     holdRef.current = true;
+    const player = playerRef.current;
+    if (player && readyRef.current && cued.current?.index === i && cued.current.at === at) {
+      // Already set up: just press play, which is all the tap needs to allow sound later.
+      cued.current = null;
+      priming.current = false;
+      indexRef.current = i;
+      setIndex(i);
+      setCurrentTime(at);
+      setDuration(0);
+      setStatus("loading");
+      player.mute();
+      player.setPlaybackRate(HELD_RATE);
+      player.playVideo();
+      return;
+    }
     setStatus("loading");
-    if (readyRef.current) playerRef.current?.mute();
-    load(i, Math.max(0, time - HELD_LEAD));
+    if (readyRef.current) player?.mute();
+    load(i, at);
   }, [load]);
   /** Lets a held track play, from where it is waiting. */
   const release = useCallback(() => {
@@ -272,6 +323,7 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
       saveResumePoint(point);
     }
     holdRef.current = false;
+    priming.current = false;
     pendingStart.current = null;
     if (player && readyRef.current) {
       player.pauseVideo();
@@ -290,6 +342,7 @@ export function useYouTubePlayer(hostRef: RefObject<HTMLDivElement | null>, trac
     duration,
     start: load,
     startHeld,
+    prepare,
     release,
     play,
     pause,

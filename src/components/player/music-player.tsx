@@ -165,6 +165,7 @@ export function MusicPlayer({
         <span className="w-10 text-right">{formatTime(currentTime)}</span>
         <Slider
           aria-label="Seek"
+          valueText={`${formatTime(currentTime)} of ${formatTime(duration)}`}
           className="flex-1 touch-manipulation **:data-[slot=slider-range]:bg-foreground/75 **:data-[slot=slider-thumb]:border-white **:data-[slot=slider-thumb]:shadow-[0_1px_6px_rgb(20_50_110/0.35)] **:data-[slot=slider-track]:bg-foreground/10 **:data-[slot=slider-track]:shadow-[inset_0_1px_1px_rgb(0_0_0/0.08)]"
           min={0}
           max={Math.max(duration, 1)}
@@ -200,6 +201,7 @@ export function MusicPlayer({
             type="button"
             className="grid size-13 shrink-0 touch-manipulation place-items-center rounded-full text-neutral-800 [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
             aria-label={status === "playing" ? "Pause" : "Play"}
+            data-focus="player"
             onClick={player.toggle}
           >
             {busy ? (
@@ -225,7 +227,6 @@ export function MusicPlayer({
           aria-label="Track list"
           aria-expanded={listOpen}
           aria-controls={listId}
-          aria-pressed={listOpen}
           onClick={onToggleList}
         >
           <ListMusic />

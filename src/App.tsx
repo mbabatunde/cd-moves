@@ -26,6 +26,16 @@ const ZOOM_STEP = 0.6;
 const COPYRIGHT_YEAR = new Date().getFullYear();
 /** How long YouTube's title overlay stays up after a video starts playing, in ms. */
 const OVERLAY_TIME = 3500;
+const LETTER_KEYS_KEY = "cd:letter-keys";
+function readLetterKeys() {
+  try {
+    return localStorage.getItem(LETTER_KEYS_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+/** Wait after the disc comes back before setting up the next track (ms). */
+const PREPARE_DELAY = 1500;
 /** Camera easing (seconds to settle, roughly) for a reset, and for dragging and zooming. */
 const RESET_SMOOTH_TIME = 0.45;
 const DRAG_SMOOTH_TIME = 0.2;
@@ -53,6 +63,7 @@ function IconButton({
   children,
   primary,
   className,
+  focusTarget,
 }: {
   label: string;
   /** Keyboard shortcut(s), shown in the hover text. */
@@ -61,6 +72,8 @@ function IconButton({
   children: ReactNode;
   primary?: boolean;
   className?: string;
+  /** Marks the button focus moves to when the disc comes back (see App). */
+  focusTarget?: string;
 }) {
   return (
     <Tooltip>
@@ -74,6 +87,7 @@ function IconButton({
             className,
           )}
           aria-label={label}
+          data-focus={focusTarget}
           onClick={onClick}
         >
           {children}
@@ -94,6 +108,19 @@ export default function App() {
   /** Each press of flip bumps this, and the disc turns over. */
   const [flips, setFlips] = useState(0);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  /**
+   * Single-key shortcuts (letters and ?) can be turned off in the shortcuts panel, so speech
+   * input and stray key presses cannot set them off (WCAG 2.1.4). Remembered between visits.
+   */
+  const [letterKeys, setLetterKeys] = useState(() => readLetterKeys());
+  const changeLetterKeys = useCallback((on: boolean) => {
+    setLetterKeys(on);
+    try {
+      localStorage.setItem(LETTER_KEYS_KEY, on ? "on" : "off");
+    } catch {
+      // Storage blocked: the setting still holds for this visit.
+    }
+  }, []);
   /** The player's track list is open. */
   const [listOpen, setListOpen] = useState(false);
   const toggleList = useCallback(() => setListOpen((v) => !v), []);
@@ -127,7 +154,7 @@ export default function App() {
     setOrients((n) => n + 1);
   }, []);
 
-  const { startHeld, release, stop } = player;
+  const { startHeld, release, stop, prepare } = player;
   const insert = useCallback(() => {
     if (phase !== "idle") return;
     // Get the track going inside this tap/click, so the browser allows sound, but keep it
@@ -160,6 +187,13 @@ export default function App() {
   useEffect(() => {
     if (phase === "playing") release();
   }, [phase, release]);
+  // Back on the table: get the next insert's track ready, once the camera has settled from
+  // the eject (setting up the video is heavy enough to stutter motion on a phone).
+  useEffect(() => {
+    if (phase !== "idle") return;
+    const timer = window.setTimeout(prepare, PREPARE_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [phase, prepare]);
 
   const eject = useCallback(() => {
     if (phase !== "playing") return;
@@ -200,6 +234,7 @@ export default function App() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       // The shortcuts panel handles its own keys (Esc closes it, rather than ejecting).
       if (shortcutsOpen) return;
+      if (!letterKeys && e.key.length === 1 && e.key !== " ") return;
       if (e.key === "?") {
         e.preventDefault();
         setShortcutsOpen(true);
@@ -266,15 +301,45 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, player, insert, eject, reset, shortcutsOpen, toggleList, toggleVideo]);
+  }, [phase, player, insert, eject, reset, shortcutsOpen, toggleList, toggleVideo, letterKeys]);
+
+  // The toolbar and the player each go inert while out of sight. When the one holding focus
+  // goes, focus would fall back to the page: hand it to the one that has just appeared.
+  const lastPhase = useRef(phase);
+  useEffect(() => {
+    const from = lastPhase.current;
+    lastPhase.current = phase;
+    // Only on arrival from a move, not on load: a fresh page starts with nothing focused.
+    const arrived =
+      (phase === "playing" && from === "inserting") || (phase === "idle" && from === "ejecting");
+    if (!arrived) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest("[inert]")) return;
+    document
+      .querySelector<HTMLElement>(`[data-focus="${phase === "playing" ? "player" : "table"}"]`)
+      ?.focus();
+  }, [phase]);
 
   const discIn = phase === "inserting" || phase === "playing";
+  // Said aloud by screen readers: what the disc is doing, and each new track.
+  const announcement =
+    phase === "inserting"
+      ? "Inserting the disc"
+      : phase === "playing"
+        ? `Now playing ${player.track.title} by ${player.track.artist}`
+        : phase === "ejecting"
+          ? "Ejecting the disc"
+          : "";
   // The video only ever appears when asked for, and only while the player is out.
   const videoVisible = showVideo && phase === "playing";
 
   return (
     <TooltipProvider>
       <main className="relative h-dvh w-full overflow-hidden bg-[radial-gradient(ellipse_at_center,#ffffff_0%,#eaf3ff_40%,#cfe1fb_100%)]">
+        <h1 className="sr-only">CD Moves, a compact disc player</h1>
+        <p role="status" className="sr-only">
+          {announcement}
+        </p>
         {/*
         YouTube's player is the audio source, and the app draws its own controls. It stays
         mounted (moving it would reload it); the video option only restyles it into view.
@@ -342,7 +407,8 @@ export default function App() {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Slider
-                  aria-label="Spin speed in rpm"
+                  aria-label="Spin speed"
+                  valueText={`${rpm} rpm`}
                   className="mx-1.5 w-16 touch-manipulation min-[360px]:mx-2 min-[360px]:w-20 min-[380px]:w-28 sm:mx-3 sm:w-40"
                   min={0}
                   max={500}
@@ -392,6 +458,7 @@ export default function App() {
               keys={["Enter"]}
               onClick={insert}
               primary
+              focusTarget="table"
               className="silver-button text-neutral-700 hover:bg-transparent hover:text-neutral-900"
             >
               <Disc3 />
@@ -410,7 +477,12 @@ export default function App() {
             Mark Babatunde
           </a>
         </footer>
-        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <ShortcutsDialog
+          open={shortcutsOpen}
+          onOpenChange={setShortcutsOpen}
+          letterKeys={letterKeys}
+          onLetterKeysChange={changeLetterKeys}
+        />
       </main>
     </TooltipProvider>
   );

@@ -160,6 +160,7 @@ export function CdScene({ controlsRef, recalibrate, ...disc }: CdSceneProps) {
       dpr={[1, quality.maxDpr]}
       camera={{ position: [0.5, 0.75, 4.6], fov: FOV, near: 0.01, far: 100 }}
       gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping }}
+      role="img"
       aria-label="A shiny compact disc. Drag to rotate, scroll or pinch to zoom."
     >
       <Studio />
