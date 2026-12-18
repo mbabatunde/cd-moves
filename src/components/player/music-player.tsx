@@ -104,10 +104,10 @@ export function MusicPlayer({
       )}
     >
       {/*
-        A bright sweep across the glass whenever the player appears (the disc going in) or the
-        song changes: remounting on a new key replays its one-shot animation.
+        A bright sweep across the glass when the player appears (the disc going in). It mounts
+        with the player, so it plays once per insert, not on every song change.
       */}
-      {open && <span key={index} aria-hidden className="player-shine" />}
+      {open && <span aria-hidden className="player-shine" />}
 
       {/* Live activity: a beam runs round the outline while music is playing. */}
       {/*
@@ -199,7 +199,7 @@ export function MusicPlayer({
           {/* No motion on this one: the icon simply swaps. */}
           <button
             type="button"
-            className="grid size-13 shrink-0 touch-manipulation place-items-center rounded-full text-neutral-800 [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="grid size-13 shrink-0 touch-manipulation place-items-center rounded-full text-neutral-800 [&_svg]:drop-shadow-[0_1px_0_rgb(255_255_255/0.75)] not-aria-pressed:[&_svg]:stroke-[url(#icon-gloss)] focus-visible:outline-none focus-visible:[&_svg]:drop-shadow-[0_0_6px_rgb(56_140_255/0.85)]"
             aria-label={status === "playing" ? "Pause" : "Play"}
             data-focus="player"
             onClick={player.toggle}

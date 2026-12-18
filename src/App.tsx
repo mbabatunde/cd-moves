@@ -306,13 +306,25 @@ export default function App() {
   // The toolbar and the player each go inert while out of sight. When the one holding focus
   // goes, focus would fall back to the page: hand it to the one that has just appeared.
   const lastPhase = useRef(phase);
+  /** Whether the last input was the keyboard: only then is focus handed on. */
+  const usingKeyboard = useRef(false);
+  useEffect(() => {
+    const onKeyDown = () => (usingKeyboard.current = true);
+    const onPointerDown = () => (usingKeyboard.current = false);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+    };
+  }, []);
   useEffect(() => {
     const from = lastPhase.current;
     lastPhase.current = phase;
     // Only on arrival from a move, not on load: a fresh page starts with nothing focused.
     const arrived =
       (phase === "playing" && from === "inserting") || (phase === "idle" && from === "ejecting");
-    if (!arrived) return;
+    if (!arrived || !usingKeyboard.current) return;
     const active = document.activeElement;
     if (active && active !== document.body && !active.closest("[inert]")) return;
     document
